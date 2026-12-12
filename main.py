@@ -33,7 +33,7 @@ def fetch_track_info(video_id):
     try:
         with YoutubeDL(options) as ydl:
             data = ydl.extract_info(url, download=False)
-    except Exception as e: 
+    except Exception as e:
         print(e)
         return None
     return {"title": data["title"], "duration": data["duration"], "url": data.get("url")}
@@ -65,6 +65,7 @@ def room_state(room_code):
         "time_elapsed": rooms[room_code]["time_elapsed"],
         "is_playing": rooms[room_code]["is_playing"],
         "current_track": rooms[room_code]["current_track"],
+        "listener_count": len(rooms[room_code]["connections"])
     }
 
 def cancel_timer(room_code):
@@ -86,8 +87,8 @@ async def schedule_track_end(room_code):
     room["end_task"] = asyncio.create_task(track_ended(room_code, seconds_left))
 
 async def track_ended(room_code, seconds_left):
-    rooms[room_code]["end_task"] = None
     await asyncio.sleep(seconds_left)
+    rooms[room_code]["end_task"] = None
     load_next_track(room_code)
     await broadcast(room_code)
     await schedule_track_end(room_code)
@@ -152,7 +153,7 @@ async def connect(websocket: WebSocket, code:str):
     await websocket.accept()
     rooms[code]["connections"].add(websocket)
     try:
-        await websocket.send_text(json.dumps(room_state(code)))
+        await broadcast(code)
         while True:
             data = await websocket.receive_text()
             try:
@@ -216,12 +217,11 @@ async def connect(websocket: WebSocket, code:str):
                     rooms[code]["is_playing"] = True
                     rooms[code]["anchor_time"] = now
                     await schedule_track_end(code)
-                
-
 
             await broadcast(code)
     except WebSocketDisconnect:
         rooms[code]["connections"].discard(websocket)
+        await broadcast(code)
         
 
 
