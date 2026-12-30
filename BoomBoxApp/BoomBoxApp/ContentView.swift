@@ -57,32 +57,7 @@ struct ContentView: View {
     @State private var message = "No room yet"
     @State private var name = ""
     @State private var joinCode = ""
-    @State private var room: RoomState?
-    
-    func connect(code: String) async throws {
-        let url = URL(string: "ws://127.0.0.1:8000/ws/\(code)")!
-        let socket = URLSession.shared.webSocketTask(with: url)
-        socket.resume()
-        
-        while true {
-            let message = try await socket.receive()
-            
-            switch message{
-            case .string(let text):
-                print("This is the text which is printing before")
-                let data = Data(text.utf8)
-                let decoder = JSONDecoder()
-                decoder.keyDecodingStrategy = .convertFromSnakeCase
-                if let reply = try? decoder.decode(RoomState.self, from: data){
-                    room = reply
-                }
-            default:
-                break
-            }
-        }
-        
-    }
-    
+    @State private var connection = RoomConnection()
     
     var body: some View {
         VStack(spacing: 20) {
@@ -112,14 +87,11 @@ struct ContentView: View {
             Button("Join Room"){
                 Task {
                     do {
-                        if let room = try await joinRoom(code: joinCode){
-                            print("Room Exist")
-                            print("RoomCode \(room.roomCode.uppercased())")
-                            print(room.currentTrack?.title ?? "Nothign is playing" )
-                            
-                            try await connect(code: joinCode)
-                        }else{
-                            print("Your room does not exist")
+                        if try await joinRoom(code: joinCode) != nil {
+                            message = "Joined \(joinCode.uppercased())"
+                            try await connection.connect(code: joinCode)
+                        } else {
+                            message = "Room not found"
                         }
                     } catch {
                         message = "Server Unreachable"
@@ -129,7 +101,7 @@ struct ContentView: View {
             }
             .buttonStyle(.bordered)
             
-            if let room{
+            if let room = connection.room {
                 Text(room.currentTrack?.title ?? "Nothing playing")
                 Text("Queue: \(room.queue.count)")
                 Text("\(room.listenerCount)")
