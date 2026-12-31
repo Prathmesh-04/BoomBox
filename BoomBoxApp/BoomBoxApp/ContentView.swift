@@ -24,6 +24,10 @@ struct RoomState: Codable{
     let listenerCount: Int
 }
 
+struct AudioResponse: Codable{
+    let url: String
+}
+
 func createRoom() async throws -> String {
     let url = URL(string: "http://127.0.0.1:8000/rooms")!
     
@@ -51,6 +55,20 @@ func joinRoom(code: String) async throws -> RoomState? {
     return reply
 }
 
+func fetchAudioURL(code: String) async throws -> String? {
+    let url = URL(string: "http://127.0.0.1:8000/rooms/\(code)/audio")!
+    var request = URLRequest(url: url)
+    request.httpMethod = "GET"
+    let (data , response) = try await URLSession.shared.data(for: request)
+    let http = response as? HTTPURLResponse
+    if http?.statusCode != 200 {
+        return nil
+    }
+    
+    let decoder = JSONDecoder()
+    let reply = try decoder.decode(AudioResponse.self, from: data)
+    return reply.url
+}
 
 
 struct ContentView: View {
@@ -58,6 +76,7 @@ struct ContentView: View {
     @State private var name = ""
     @State private var joinCode = ""
     @State private var connection = RoomConnection()
+    @State private var link = ""
     
     var body: some View {
         VStack(spacing: 20) {
@@ -105,6 +124,24 @@ struct ContentView: View {
                 Text(room.currentTrack?.title ?? "Nothing playing")
                 Text("Queue: \(room.queue.count)")
                 Text("\(room.listenerCount)")
+                
+                Button("Pause"){
+                    Task{
+                        try? await connection.send(.pause)
+                    }
+                }
+                TextField("Paste the video link here", text:$link)
+                Button("Add"){
+                    Task{
+                        try? await connection.send(.add(url: link))
+                    }
+                }
+                Button("Play"){
+                    Task{
+                        try? await connection.send(.play)
+                    }
+                }
+
             }
         }
         .padding()

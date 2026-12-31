@@ -1,6 +1,34 @@
 import Foundation
 import Observation
 
+enum RoomAction{
+    case add( url: String)
+    case remove(trackId: String)
+    case skip
+    case pause
+    case play
+    var message: ActionMessage {
+        switch self {
+        case .add(let url):
+            return ActionMessage(action: "add", url: url)
+        case .remove(let trackId):
+            return ActionMessage(action: "remove", trackId: trackId)
+        case .skip:
+            return ActionMessage(action: "skip")
+        case .pause:
+            return ActionMessage(action: "pause")
+        case .play:
+            return ActionMessage(action: "play")
+        }
+    }
+}
+
+struct ActionMessage: Encodable {
+    let action: String
+    var url: String? = nil
+    var trackId: String? = nil
+}
+
 @Observable
 class RoomConnection {
     private(set) var room: RoomState?
@@ -37,6 +65,14 @@ class RoomConnection {
         }
     }
 
+    func send(_ action: RoomAction) async throws {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let data = try encoder.encode(action.message)
+        let text = String(decoding: data, as: UTF8.self)
+        try await socket?.send(.string(text))
+    }
+    
     func disconnect() {
         socket?.cancel(with: .goingAway, reason: nil)
         socket = nil
