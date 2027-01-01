@@ -168,14 +168,6 @@ BoomBox/
 - YouTube sometimes refuses an audio URL (HTTP 403), and extraction can break when YouTube changes. Updating yt-dlp usually fixes the latter.
 - There is no authentication: anyone with a room code can join.
 
-## Roadmap
-
-- [ ] Configurable server address for real devices
-- [ ] Background audio and lock-screen controls
-- [ ] Automatic reconnection
-- [ ] Shorts support and message validation
-- [ ] Persistent storage and room cleanup
-
 ## Disclaimer
 
 BoomBox is a personal learning project. Extracting audio from YouTube may be against YouTube's Terms of Service; use it only with content you have the right to play.
