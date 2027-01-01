@@ -23,6 +23,11 @@ enum RoomAction{
     }
 }
 
+/// What the server sends when it can't do what was asked.
+struct ServerError: Decodable {
+    let error: String
+}
+
 struct ActionMessage: Encodable {
     let action: String
     var url: String? = nil
@@ -32,6 +37,7 @@ struct ActionMessage: Encodable {
 @Observable
 class RoomConnection {
     private(set) var room: RoomState?
+    private(set) var errorMessage: String?
     private var socket: URLSessionWebSocketTask?
 
     func connect(code: String) async throws {
@@ -52,9 +58,13 @@ class RoomConnection {
                 // A newer connection (or disconnect) has replaced this one.
                 guard socket === newSocket else { return }
 
-                if case .string(let text) = message,
-                   let state = try? decoder.decode(RoomState.self, from: Data(text.utf8)) {
-                    room = state
+                if case .string(let text) = message {
+                    let data = Data(text.utf8)
+                    if let state = try? decoder.decode(RoomState.self, from: data) {
+                        room = state
+                    } else if let failure = try? decoder.decode(ServerError.self, from: data) {
+                        errorMessage = failure.error
+                    }
                 }
             }
         } catch {
@@ -66,6 +76,8 @@ class RoomConnection {
     }
 
     func send(_ action: RoomAction) async throws {
+        errorMessage = nil    // a new action replaces the last error
+
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
         let data = try encoder.encode(action.message)
@@ -77,5 +89,6 @@ class RoomConnection {
         socket?.cancel(with: .goingAway, reason: nil)
         socket = nil
         room = nil
+        errorMessage = nil
     }
 }

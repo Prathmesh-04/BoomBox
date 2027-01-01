@@ -6,7 +6,8 @@ struct RoomResponse: Codable{
     let code: String
 }
 
-struct Track: Codable {
+struct Track: Codable, Equatable, Identifiable {
+    var id: String { uniqueId }
     let uniqueId: String
     let source: String
     let sourceId: String
@@ -14,9 +15,10 @@ struct Track: Codable {
     let duration: Double
 }
 
-struct RoomState: Codable{
+struct RoomState: Codable, Equatable {
     let roomCode: String
     let queue: [Track]
+    let serverTime: TimeInterval
     let anchorTime: TimeInterval
     let timeElapsed:TimeInterval
     let isPlaying: Bool
@@ -77,74 +79,111 @@ struct ContentView: View {
     @State private var joinCode = ""
     @State private var connection = RoomConnection()
     @State private var link = ""
-    
-    var body: some View {
-        VStack(spacing: 20) {
-            Text(message)
-                .font(.title)
-            TextField("Your Name", text:$name)
-                .textFieldStyle(.roundedBorder)
-            TextField("Enter Room Code ", text:$joinCode)
-                .textFieldStyle(.roundedBorder)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.characters)
-            
-            Button("Create Room") {
-                message = "Generating Room"
-                Task {
-                    do {
-                        let code = try await createRoom()
-                        message = "Room code: \(code)"
-                    } catch {
-                        message = "Could not reach the server"
-                        print(error)
-                    }
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            
-            Button("Join Room"){
-                Task {
-                    do {
-                        if try await joinRoom(code: joinCode) != nil {
-                            message = "Joined \(joinCode.uppercased())"
-                            try await connection.connect(code: joinCode)
-                        } else {
-                            message = "Room not found"
-                        }
-                    } catch {
-                        message = "Server Unreachable"
-                        print(error)
-                    }
-                }
-            }
-            .buttonStyle(.bordered)
-            
-            if let room = connection.room {
-                Text(room.currentTrack?.title ?? "Nothing playing")
-                Text("Queue: \(room.queue.count)")
-                Text("\(room.listenerCount)")
-                
-                Button("Pause"){
-                    Task{
-                        try? await connection.send(.pause)
-                    }
-                }
-                TextField("Paste the video link here", text:$link)
-                Button("Add"){
-                    Task{
-                        try? await connection.send(.add(url: link))
-                    }
-                }
-                Button("Play"){
-                    Task{
-                        try? await connection.send(.play)
-                    }
-                }
+    @State private var player = RoomPlayer()
 
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                Text(message)
+                    .font(.title)
+                TextField("Your Name", text:$name)
+                    .textFieldStyle(.roundedBorder)
+                TextField("Enter Room Code ", text:$joinCode)
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.characters)
+            
+                Button("Create Room") {
+                    message = "Generating Room"
+                    Task {
+                        do {
+                            let code = try await createRoom()
+                            joinCode = code
+                            message = "Room code: \(code)"
+                            try await connection.connect(code: code)
+                        } catch {
+                            message = "Could not reach the server"
+                            print(error)
+                        }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+            
+                Button("Join Room"){
+                    Task {
+                        do {
+                            if try await joinRoom(code: joinCode) != nil {
+                                message = "Joined \(joinCode.uppercased())"
+                                try await connection.connect(code: joinCode)
+                            } else {
+                                message = "Room not found"
+                            }
+                        } catch {
+                            message = "Server Unreachable"
+                            print(error)
+                        }
+                    }
+                }
+                .buttonStyle(.bordered)
+            
+                if let room = connection.room {
+                    Text(room.currentTrack?.title ?? "Nothing playing")
+                    Text("Queue: \(room.queue.count)")
+                    Text("\(room.listenerCount)")
+                
+                    if let errorMessage = connection.errorMessage {
+                        Text(errorMessage)
+                            .foregroundStyle(.red)
+                    }
+
+                    if !player.status.isEmpty {
+                        Text(player.status)
+                    }
+
+                    HStack(spacing: 30) {
+                        Button(room.isPlaying ? "Pause" : "Play") {
+                            send(room.isPlaying ? .pause : .play)
+                        }
+                        Button("Skip") {
+                            send(.skip)
+                        }
+                    }
+
+                    TextField("Paste the video link here", text: $link)
+                        .textFieldStyle(.roundedBorder)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    Button("Add") {
+                        send(.add(url: link))
+                        link = ""
+                    }
+
+                    ForEach(room.queue) { track in
+                        HStack {
+                            Text(track.title)
+                            Spacer()
+                            Button("Remove") {
+                                send(.remove(trackId: track.uniqueId))
+                            }
+                        }
+                    }
+                }
+            }
+            .padding()
+        }
+        .onChange(of: connection.room) { _, newRoom in
+            player.update(newRoom)
+        }
+    }
+
+    private func send(_ action: RoomAction) {
+        Task {
+            do {
+                try await connection.send(action)
+            } catch {
+                print(error)
             }
         }
-        .padding()
     }
 }
 

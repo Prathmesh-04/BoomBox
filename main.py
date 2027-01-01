@@ -29,7 +29,7 @@ def parse_video_id(url):
 
 def fetch_track_info(video_id):
     url = "https://www.youtube.com/watch?v="+video_id
-    options = {"format": "bestaudio", "quiet": True}
+    options = {"format": "bestaudio[ext=m4a]", "quiet": True}
     try:
         with YoutubeDL(options) as ydl:
             data = ydl.extract_info(url, download=False)
@@ -61,6 +61,7 @@ def room_state(room_code):
     return {
         "room_code": room_code,
         "queue": rooms[room_code]["queue"],
+        "server_time": time.time(),
         "anchor_time": rooms[room_code]["anchor_time"],
         "time_elapsed": rooms[room_code]["time_elapsed"],
         "is_playing": rooms[room_code]["is_playing"],
