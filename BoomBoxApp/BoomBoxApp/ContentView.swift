@@ -74,105 +74,59 @@ func fetchAudioURL(code: String) async throws -> String? {
 
 
 struct ContentView: View {
-    @State private var message = "No room yet"
-    @State private var name = ""
-    @State private var joinCode = ""
+    @AppStorage("name") private var name = ""
+    @State private var message = ""
     @State private var connection = RoomConnection()
-    @State private var link = ""
     @State private var player = RoomPlayer()
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                Text(message)
-                    .font(.title)
-                TextField("Your Name", text:$name)
-                    .textFieldStyle(.roundedBorder)
-                TextField("Enter Room Code ", text:$joinCode)
-                    .textFieldStyle(.roundedBorder)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.characters)
-            
-                Button("Create Room") {
-                    message = "Generating Room"
-                    Task {
-                        do {
-                            let code = try await createRoom()
-                            joinCode = code
-                            message = "Room code: \(code)"
-                            try await connection.connect(code: code)
-                        } catch {
-                            message = "Could not reach the server"
-                            print(error)
-                        }
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-            
-                Button("Join Room"){
-                    Task {
-                        do {
-                            if try await joinRoom(code: joinCode) != nil {
-                                message = "Joined \(joinCode.uppercased())"
-                                try await connection.connect(code: joinCode)
-                            } else {
-                                message = "Room not found"
-                            }
-                        } catch {
-                            message = "Server Unreachable"
-                            print(error)
-                        }
-                    }
-                }
-                .buttonStyle(.bordered)
-            
-                if let room = connection.room {
-                    Text(room.currentTrack?.title ?? "Nothing playing")
-                    Text("Queue: \(room.queue.count)")
-                    Text("\(room.listenerCount)")
-                
-                    if let errorMessage = connection.errorMessage {
-                        Text(errorMessage)
-                            .foregroundStyle(.red)
-                    }
+        ZStack {
+            Theme.background.ignoresSafeArea()
 
-                    if !player.status.isEmpty {
-                        Text(player.status)
-                    }
-
-                    HStack(spacing: 30) {
-                        Button(room.isPlaying ? "Pause" : "Play") {
-                            send(room.isPlaying ? .pause : .play)
-                        }
-                        Button("Skip") {
-                            send(.skip)
-                        }
-                    }
-
-                    TextField("Paste the video link here", text: $link)
-                        .textFieldStyle(.roundedBorder)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                    Button("Add") {
-                        send(.add(url: link))
-                        link = ""
-                    }
-
-                    ForEach(room.queue) { track in
-                        HStack {
-                            Text(track.title)
-                            Spacer()
-                            Button("Remove") {
-                                send(.remove(trackId: track.uniqueId))
-                            }
-                        }
-                    }
-                }
+            if let room = connection.room {
+                RoomView(name: name, room: room, player: player,
+                         errorMessage: connection.errorMessage,
+                         send: send, leave: connection.disconnect)
+            } else {
+                LobbyView(name: $name, message: message,
+                          create: create, join: join)
             }
-            .padding()
         }
+        .tint(Theme.accent)
+        .preferredColorScheme(.dark)
         .onChange(of: connection.room) { _, newRoom in
             player.update(newRoom)
+        }
+    }
+
+    private func create() {
+        message = "Creating a room..."
+        Task {
+            do {
+                let code = try await createRoom()
+                message = ""
+                try await connection.connect(code: code)
+            } catch {
+                message = "Could not reach the server"
+                print(error)
+            }
+        }
+    }
+
+    private func join(_ code: String) {
+        message = "Joining..."
+        Task {
+            do {
+                if try await joinRoom(code: code) != nil {
+                    message = ""
+                    try await connection.connect(code: code)
+                } else {
+                    message = "Room not found"
+                }
+            } catch {
+                message = "Could not reach the server"
+                print(error)
+            }
         }
     }
 
@@ -190,4 +144,3 @@ struct ContentView: View {
 #Preview {
     ContentView()
 }
-

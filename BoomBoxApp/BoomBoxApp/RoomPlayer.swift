@@ -36,6 +36,12 @@ class RoomPlayer {
         }
     }
 
+    /// Where the song is now, in seconds.
+    var position: TimeInterval {
+        guard let state else { return 0 }
+        return expectedPosition(state)
+    }
+
     private func stop() {
         loadTask?.cancel()
         loadTask = nil
